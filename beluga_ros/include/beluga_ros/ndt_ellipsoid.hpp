@@ -55,6 +55,27 @@ bool use_mean_covariance(
  */
 void use_cell_size(const Eigen::Vector<int, 3>& position, double size, beluga_ros::msg::Marker& marker);
 
+/// 2D version: Create an ellipoid based on NDT cell data (eigenvalues and eigenvectors) contained in the received marker.
+/**
+ * \param eigen_solver Precreated eigen solver of the NDT cell.
+ * \param cell NDT cell.
+ * \param marker Marker that will contain the message.
+ * \return A boolean set to false if the ellipsoid could not be created (because the covariances are
+ * non-diagonalizable).
+ */
+bool use_mean_covariance(
+    Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 2, 2>>& eigen_solver,
+    beluga::NDTCell<2> cell,
+    beluga_ros::msg::Marker& marker);
+
+/// 2D version: Create a cube contained in the received marker.
+/**
+ * \param position Center of the cube.
+ * \param size Size of the edges.
+ * \param marker Marker that will contain the message.
+ */
+void use_cell_size(const Eigen::Vector<int, 2>& position, double size, beluga_ros::msg::Marker& marker);
+
 }  // namespace detail
 
 /// Assign an ellipsoid to each cell of a SparseValueGrid. A cube is used instead if the distribution of the
@@ -72,6 +93,8 @@ template <typename MapType, int NDim>
 std::pair<beluga_ros::msg::MarkerArray, bool> assign_obstacle_map(
     const beluga::SparseValueGrid<MapType, NDim>& grid,
     beluga_ros::msg::MarkerArray& message) {
+  static_assert(NDim == 2 || NDim == 3, "Only 2D or 3D grids are supported.");
+
   bool cubes_generated = false;
   // Get data from the grid
   auto& map = grid.data();
@@ -83,23 +106,44 @@ std::pair<beluga_ros::msg::MarkerArray, bool> assign_obstacle_map(
   message.markers.push_back(marker);
 
   // Add the markers
-  Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 3, 3>> eigen_solver;
-  for (auto [index, entry] : ranges::views::enumerate(map)) {
-    const auto& [cell_center, cell] = entry;
-    beluga_ros::msg::Marker marker;
-    marker.header.frame_id = "map";
-    marker.id = index + 1;
-    marker.ns = "obstacles";
+  if constexpr (NDim == 2) {
+    Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 2, 2>> eigen_solver;
+    for (auto [index, entry] : ranges::views::enumerate(map)) {
+      const auto& [cell_center, cell] = entry;
+      beluga_ros::msg::Marker marker;
+      marker.header.frame_id = "map";
+      marker.id = index + 1;
+      marker.ns = "obstacles";
 
-    // Try to create an ellipsoid with values of the cell
-    if (!beluga_ros::detail::use_mean_covariance(eigen_solver, cell, marker)) {
-      // Create a cube based on the resolution of the grid
-      cubes_generated = true;
-      beluga_ros::detail::use_cell_size(cell_center, grid.resolution(), marker);
+      // Try to create an ellipsoid with values of the cell
+      if (!beluga_ros::detail::use_mean_covariance(eigen_solver, cell, marker)) {
+        // Create a cube based on the resolution of the grid
+        cubes_generated = true;
+        beluga_ros::detail::use_cell_size(cell_center, grid.resolution(), marker);
+      }
+
+      // Add the marker
+      message.markers.push_back(marker);
     }
+  } else {  // NDim == 3
+    Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 3, 3>> eigen_solver;
+    for (auto [index, entry] : ranges::views::enumerate(map)) {
+      const auto& [cell_center, cell] = entry;
+      beluga_ros::msg::Marker marker;
+      marker.header.frame_id = "map";
+      marker.id = index + 1;
+      marker.ns = "obstacles";
 
-    // Add the marker
-    message.markers.push_back(marker);
+      // Try to create an ellipsoid with values of the cell
+      if (!beluga_ros::detail::use_mean_covariance(eigen_solver, cell, marker)) {
+        // Create a cube based on the resolution of the grid
+        cubes_generated = true;
+        beluga_ros::detail::use_cell_size(cell_center, grid.resolution(), marker);
+      }
+
+      // Add the marker
+      message.markers.push_back(marker);
+    }
   }
 
   return {message, cubes_generated};

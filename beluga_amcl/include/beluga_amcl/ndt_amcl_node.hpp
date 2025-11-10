@@ -110,6 +110,9 @@ class NdtAmclNode : public BaseAMCLNode {
   /// Callback for lifecycle transitions from the INACTIVE state to the ACTIVE state.
   void do_activate(const rclcpp_lifecycle::State&) override;
 
+  /// Callback for lifecycle transitions from the UNCONFIGURED state to the INACTIVE state.
+  void do_configure(const rclcpp_lifecycle::State&) override;
+
   /// Callback for lifecycle transitions from the ACTIVE state to the INACTIVE state.
   void do_deactivate(const rclcpp_lifecycle::State&) override;
 
@@ -164,6 +167,12 @@ class NdtAmclNode : public BaseAMCLNode {
   std::optional<Sophus::SE2d> last_known_odom_transform_in_map_;
   /// Whether to broadcast transforms or not.
   bool enable_tf_broadcast_{false};
+
+  /// NDT map representation
+  beluga_amcl::NDTMapRepresentation map_;
+
+  /// Map visualization publisher.
+  rclcpp_lifecycle::LifecyclePublisher<visualization_msgs::msg::MarkerArray>::SharedPtr map_visualization_pub_;
 };
 
 }  // namespace beluga_amcl

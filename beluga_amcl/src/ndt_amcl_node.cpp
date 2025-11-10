@@ -72,6 +72,7 @@
 #include "beluga_amcl/message_filters.hpp"
 #include "beluga_amcl/ndt_amcl_node.hpp"
 #include "beluga_amcl/ros2_common.hpp"
+#include "beluga_ros/ndt_ellipsoid.hpp"
 
 namespace beluga_amcl {
 
@@ -110,6 +111,22 @@ NdtAmclNode::NdtAmclNode(const rclcpp::NodeOptions& options) : BaseAMCLNode{"ndt
 
 void NdtAmclNode::do_activate(const rclcpp_lifecycle::State&) {
   RCLCPP_INFO(get_logger(), "Making particle filter");
+
+  map_visualization_pub_->on_activate();
+
+  // Publish markers for map visualization
+  beluga_ros::msg::MarkerArray obstacle_markers{};
+  bool visualization_error;
+  std::tie(obstacle_markers, visualization_error) = beluga_ros::assign_obstacle_map(map_, obstacle_markers);
+  RCLCPP_INFO(get_logger(), "Marker size: %ld", obstacle_markers.markers.size());
+  if (visualization_error) {
+    RCLCPP_WARN(
+        get_logger(),
+        "Some cell covariances appear to be non-diagonalizable. A cube will be generated instead of an ellipsoid for "
+        "those.");
+  }
+  map_visualization_pub_->publish(obstacle_markers);
+
   particle_filter_ = make_particle_filter();
 
   {
@@ -142,6 +159,22 @@ void NdtAmclNode::do_activate(const rclcpp_lifecycle::State&) {
       initialize_from_estimate(initial_estimate.value());
     }
   }
+}
+
+void NdtAmclNode::do_configure(const rclcpp_lifecycle::State&) {
+  RCLCPP_INFO(get_logger(), "Configuring");
+  const auto map_path = get_parameter("map_path").as_string();
+  RCLCPP_INFO(get_logger(), "Loading map from %s.", map_path.c_str());
+
+  // Load the map from hdf5 file
+  map_ = beluga::io::load_from_hdf5<NDTMapRepresentation>(get_parameter("map_path").as_string());
+
+  // Map visualization publisher
+  rclcpp::QoS qos_profile{rclcpp::KeepLast(1)};
+  qos_profile.reliable();
+  qos_profile.durability(rclcpp::DurabilityPolicy::TransientLocal);
+
+  map_visualization_pub_ = create_publisher<visualization_msgs::msg::MarkerArray>("obstacle_markers", qos_profile);
 }
 
 void NdtAmclNode::do_deactivate(const rclcpp_lifecycle::State&) {
