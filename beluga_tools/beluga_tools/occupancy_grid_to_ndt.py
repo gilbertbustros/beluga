@@ -31,31 +31,31 @@ import matplotlib.pyplot as plt
 def _parse_args() -> argparse.Namespace:
     arg_parser = argparse.ArgumentParser(usage=__doc__)
     arg_parser.add_argument(
-        '--input',
-        '-i',
+        "--input",
+        "-i",
         type=Path,
         help="Path to the map's .yaml file.",
         required=True,
     )
     arg_parser.add_argument(
-        '--output_dir',
-        '-o',
+        "--output_dir",
+        "-o",
         type=Path,
         help="Path to the directory where outputs will be dumped to. \
           Will be created if it doesn't exist.",
         required=True,
     )
     arg_parser.add_argument(
-        '--cell_size',
-        '-c',
+        "--cell_size",
+        "-c",
         type=float,
         default=1.0,
         help="Cell side length in meters of the final NDT map.",
     )
     arg_parser.add_argument(
-        '--plot',
-        '-p',
-        action='store_true',
+        "--plot",
+        "-p",
+        action="store_true",
         help="Plot the NDT map for visualization.",
     )
     return arg_parser.parse_args()
