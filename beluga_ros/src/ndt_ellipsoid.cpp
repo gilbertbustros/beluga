@@ -104,6 +104,85 @@ void use_cell_size(const Eigen::Vector<int, 3>& position, double size, beluga_ro
   marker.color.a = 1.0F;
 }
 
+bool use_mean_covariance(
+    Eigen::SelfAdjointEigenSolver<Eigen::Matrix<double, 2, 2>>& eigen_solver,
+    const beluga::NDTCell<2> cell,
+    beluga_ros::msg::Marker& marker) {
+  eigen_solver.compute(cell.covariance);
+  if (eigen_solver.info() != Eigen::Success) {
+    return false;
+  }
+
+  // Compute the rotation based on the covariance matrix
+  const auto eigenvectors = eigen_solver.eigenvectors().real();
+  const auto eigenvalues = eigen_solver.eigenvalues();
+
+  Eigen::Matrix2d rotation_matrix;
+  Eigen::Vector2d scalevector;
+  rotation_matrix << eigenvectors.col(0), eigenvectors.col(1);
+  scalevector = Eigen::Vector2d{eigenvalues.x(), eigenvalues.y()};
+
+  if (!is_approx(std::abs(rotation_matrix.determinant()), 1.0)) {
+    return false;
+  }
+
+  // Permute columns to ensure the rotation is in fact a rotation
+  if (rotation_matrix.determinant() < 0) {
+    rotation_matrix << eigenvectors.col(1), eigenvectors.col(0);
+    scalevector = Eigen::Vector2d{eigenvalues.y(), eigenvalues.x()};
+  }
+
+  // Extract yaw angle from 2D rotation matrix
+  // rotation_matrix = [cos(θ) -sin(θ); sin(θ) cos(θ)]
+  const double yaw = std::atan2(rotation_matrix(1, 0), rotation_matrix(0, 0));
+  const auto rotation = Eigen::Quaterniond{Eigen::AngleAxisd(yaw, Eigen::Vector3d::UnitZ())};
+
+  // Fill in the message
+  marker.type = beluga_ros::msg::Marker::CYLINDER;
+  marker.action = beluga_ros::msg::Marker::ADD;
+
+  marker.pose.position.x = cell.mean[0];
+  marker.pose.position.y = cell.mean[1];
+  marker.pose.position.z = 0.0;  // 2D cells are on the ground plane
+
+  marker.pose.orientation.x = rotation.x();
+  marker.pose.orientation.y = rotation.y();
+  marker.pose.orientation.z = rotation.z();
+  marker.pose.orientation.w = rotation.w();
+
+  constexpr float k_scale_factor = 4.0F;
+  constexpr float k_height = 0.1F;  // Fixed height for 2D visualization
+  marker.scale.x = std::sqrt(scalevector.x()) * k_scale_factor;
+  marker.scale.y = std::sqrt(scalevector.y()) * k_scale_factor;
+  marker.scale.z = k_height;
+
+  marker.color.r = 0.0F;
+  marker.color.g = 1.0F;
+  marker.color.b = 0.0F;
+  marker.color.a = 1.0F;
+
+  return true;
+}
+
+void use_cell_size(const Eigen::Vector<int, 2>& position, double size, beluga_ros::msg::Marker& marker) {
+  marker.type = beluga_ros::msg::Marker::CUBE;
+  marker.action = beluga_ros::msg::Marker::ADD;
+
+  marker.pose.position.x = position[0];
+  marker.pose.position.y = position[1];
+  marker.pose.position.z = 0.0;  // 2D cells are on the ground plane
+
+  constexpr float k_height = 0.1F;  // Fixed height for 2D visualization
+  marker.scale.x = size;
+  marker.scale.y = size;
+  marker.scale.z = k_height;
+
+  marker.color.r = 1.0F;
+  marker.color.g = 0.0F;
+  marker.color.b = 0.0F;
+  marker.color.a = 1.0F;
+}
+
 }  // namespace detail
 
 }  // namespace beluga_ros
